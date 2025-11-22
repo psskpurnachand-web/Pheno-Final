@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { Activity, TrendingUp, Database, LogOut, User, Home, FileText, Plus, ChevronRight } from "lucide-react";
+import { Activity, TrendingUp, Database, LogOut, User, Home, FileText, Plus, ChevronRight, AlertCircle } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -152,22 +152,41 @@ const LandingPage = ({ onShowAuth }) => {
 const AuthModal = ({ initialTab, onClose, onAuth }) => {
   const [activeTab, setActiveTab] = useState(initialTab || 'login');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     const formData = new FormData(e.target);
+    const email = formData.get('email');
+    const password = formData.get('password');
+    
+    // Validation
+    if (!email || !password) {
+      setError('Please fill in all fields');
+      setLoading(false);
+      return;
+    }
+    
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters');
+      setLoading(false);
+      return;
+    }
     
     try {
       const response = await axios.post(`${API}/auth/login`, {
-        email: formData.get('email'),
-        password: formData.get('password')
+        email: email.trim().toLowerCase(),
+        password: password
       });
       
       onAuth(response.data.access_token, response.data.user);
       toast.success('Welcome back!');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Login failed');
+      const errorMsg = error.response?.data?.detail || 'Login failed. Please check your credentials.';
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -176,19 +195,44 @@ const AuthModal = ({ initialTab, onClose, onAuth }) => {
   const handleRegister = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     const formData = new FormData(e.target);
+    const email = formData.get('email');
+    const password = formData.get('password');
+    const fullName = formData.get('full_name');
+    
+    // Validation
+    if (!email || !password || !fullName) {
+      setError('Please fill in all fields');
+      setLoading(false);
+      return;
+    }
+    
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters');
+      setLoading(false);
+      return;
+    }
+    
+    if (fullName.trim().length < 2) {
+      setError('Please enter your full name');
+      setLoading(false);
+      return;
+    }
     
     try {
       const response = await axios.post(`${API}/auth/register`, {
-        email: formData.get('email'),
-        password: formData.get('password'),
-        full_name: formData.get('full_name')
+        email: email.trim().toLowerCase(),
+        password: password,
+        full_name: fullName.trim()
       });
       
       onAuth(response.data.access_token, response.data.user);
       toast.success('Account created successfully!');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Registration failed');
+      const errorMsg = error.response?.data?.detail || 'Registration failed. Please try again.';
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -203,7 +247,14 @@ const AuthModal = ({ initialTab, onClose, onAuth }) => {
             <CardDescription data-testid="auth-description">Sign in to access your phenotype predictions</CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
+            {error && (
+              <div className="error-alert" data-testid="error-message">
+                <AlertCircle className="error-icon" />
+                <span>{error}</span>
+              </div>
+            )}
+            
+            <Tabs value={activeTab} onValueChange={(val) => { setActiveTab(val); setError(''); }}>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="login" data-testid="login-tab">Login</TabsTrigger>
                 <TabsTrigger value="register" data-testid="register-tab">Register</TabsTrigger>
@@ -213,11 +264,29 @@ const AuthModal = ({ initialTab, onClose, onAuth }) => {
                 <form onSubmit={handleLogin} className="space-y-4 mt-4">
                   <div className="space-y-2">
                     <Label htmlFor="login-email">Email</Label>
-                    <Input id="login-email" name="email" type="email" placeholder="you@example.com" required data-testid="login-email-input" />
+                    <Input 
+                      id="login-email" 
+                      name="email" 
+                      type="email" 
+                      placeholder="you@example.com" 
+                      required 
+                      autoComplete="email"
+                      data-testid="login-email-input" 
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="login-password">Password</Label>
-                    <Input id="login-password" name="password" type="password" placeholder="••••••••" required data-testid="login-password-input" />
+                    <Input 
+                      id="login-password" 
+                      name="password" 
+                      type="password" 
+                      placeholder="Enter your password" 
+                      required 
+                      autoComplete="current-password"
+                      minLength={6}
+                      data-testid="login-password-input" 
+                    />
+                    <p className="text-xs text-gray-500">Minimum 6 characters</p>
                   </div>
                   <Button type="submit" className="w-full" disabled={loading} data-testid="login-submit-btn">
                     {loading ? 'Signing in...' : 'Sign In'}
@@ -229,15 +298,41 @@ const AuthModal = ({ initialTab, onClose, onAuth }) => {
                 <form onSubmit={handleRegister} className="space-y-4 mt-4">
                   <div className="space-y-2">
                     <Label htmlFor="register-name">Full Name</Label>
-                    <Input id="register-name" name="full_name" placeholder="John Doe" required data-testid="register-name-input" />
+                    <Input 
+                      id="register-name" 
+                      name="full_name" 
+                      placeholder="John Doe" 
+                      required 
+                      autoComplete="name"
+                      minLength={2}
+                      data-testid="register-name-input" 
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="register-email">Email</Label>
-                    <Input id="register-email" name="email" type="email" placeholder="you@example.com" required data-testid="register-email-input" />
+                    <Input 
+                      id="register-email" 
+                      name="email" 
+                      type="email" 
+                      placeholder="you@example.com" 
+                      required 
+                      autoComplete="email"
+                      data-testid="register-email-input" 
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="register-password">Password</Label>
-                    <Input id="register-password" name="password" type="password" placeholder="••••••••" required data-testid="register-password-input" />
+                    <Input 
+                      id="register-password" 
+                      name="password" 
+                      type="password" 
+                      placeholder="Create a password" 
+                      required 
+                      autoComplete="new-password"
+                      minLength={6}
+                      data-testid="register-password-input" 
+                    />
+                    <p className="text-xs text-gray-500">Minimum 6 characters</p>
                   </div>
                   <Button type="submit" className="w-full" disabled={loading} data-testid="register-submit-btn">
                     {loading ? 'Creating account...' : 'Create Account'}
@@ -257,6 +352,7 @@ const Dashboard = ({ user, token, onLogout }) => {
   const [predictions, setPredictions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showNewPrediction, setShowNewPrediction] = useState(false);
+  const [creatingPrediction, setCreatingPrediction] = useState(false);
 
   useEffect(() => {
     fetchPredictions();
@@ -269,6 +365,7 @@ const Dashboard = ({ user, token, onLogout }) => {
       });
       setPredictions(response.data);
     } catch (error) {
+      console.error('Failed to fetch predictions:', error);
       toast.error('Failed to fetch predictions');
     } finally {
       setLoading(false);
@@ -277,6 +374,7 @@ const Dashboard = ({ user, token, onLogout }) => {
 
   const handleCreatePrediction = async (e) => {
     e.preventDefault();
+    setCreatingPrediction(true);
     const formData = new FormData(e.target);
     
     try {
@@ -293,14 +391,18 @@ const Dashboard = ({ user, token, onLogout }) => {
       
       toast.success('Prediction created successfully!');
       setShowNewPrediction(false);
+      e.target.reset();
       fetchPredictions();
     } catch (error) {
+      console.error('Failed to create prediction:', error);
       toast.error('Failed to create prediction');
+    } finally {
+      setCreatingPrediction(false);
     }
   };
 
   const getInitials = (name) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase();
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
 
   return (
@@ -352,7 +454,7 @@ const Dashboard = ({ user, token, onLogout }) => {
             </CardHeader>
             <CardContent>
               <form onSubmit={handleCreatePrediction} className="space-y-4">
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="marker1">Genetic Marker 1</Label>
                     <Input id="marker1" name="marker1" placeholder="e.g., RS1234567" required data-testid="marker1-input" />
@@ -367,7 +469,9 @@ const Dashboard = ({ user, token, onLogout }) => {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button type="submit" data-testid="create-prediction-submit-btn">Create Prediction</Button>
+                  <Button type="submit" disabled={creatingPrediction} data-testid="create-prediction-submit-btn">
+                    {creatingPrediction ? 'Creating...' : 'Create Prediction'}
+                  </Button>
                   <Button type="button" variant="outline" onClick={() => setShowNewPrediction(false)} data-testid="cancel-prediction-btn">Cancel</Button>
                 </div>
               </form>
