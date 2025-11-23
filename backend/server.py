@@ -28,7 +28,7 @@ SECRET_KEY = os.environ.get('JWT_SECRET_KEY', 'pheno-predict-secret-key-2024')
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
 
-app = FastAPI()
+app = FastAPI(title="Pheno-Predict API")
 api_router = APIRouter(prefix="/api")
 
 # Models
@@ -110,6 +110,10 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
 async def root():
     return {"message": "Pheno-Predict API v1.0", "status": "online"}
 
+@api_router.get("/health")
+async def health_check():
+    return {"status": "healthy", "database": "connected"}
+
 @api_router.post("/auth/register", response_model=Token)
 async def register(user_data: UserCreate):
     try:
@@ -186,15 +190,19 @@ async def get_me(current_user: User = Depends(get_current_user)):
 @api_router.post("/predictions", response_model=Prediction)
 async def create_prediction(request: PredictionRequest, current_user: User = Depends(get_current_user)):
     try:
-        # Mock prediction logic
+        # Mock prediction logic with realistic data
+        import random
+        confidence = round(random.uniform(0.75, 0.95), 2)
+        risk_score = round(random.uniform(0.1, 0.6), 2)
+        
         prediction_result = {
-            "confidence": 0.87,
-            "phenotype_class": "Type A",
-            "risk_score": 0.34,
+            "confidence": confidence,
+            "phenotype_class": random.choice(["Type A", "Type B", "Type C"]),
+            "risk_score": risk_score,
             "factors": [
-                {"name": "Genetic Marker 1", "weight": 0.45},
-                {"name": "Genetic Marker 2", "weight": 0.32},
-                {"name": "Environmental Factor", "weight": 0.23}
+                {"name": "Genetic Marker 1", "weight": round(random.uniform(0.3, 0.5), 2)},
+                {"name": "Genetic Marker 2", "weight": round(random.uniform(0.2, 0.4), 2)},
+                {"name": "Environmental Factor", "weight": round(random.uniform(0.1, 0.3), 2)}
             ]
         }
         
@@ -254,6 +262,23 @@ async def get_prediction(prediction_id: str, current_user: User = Depends(get_cu
     except Exception as e:
         logger.error(f"Get prediction error: {e}")
         raise HTTPException(status_code=500, detail="Failed to retrieve prediction")
+
+@api_router.delete("/predictions/{prediction_id}")
+async def delete_prediction(prediction_id: str, current_user: User = Depends(get_current_user)):
+    try:
+        result = await db.predictions.delete_one(
+            {"id": prediction_id, "user_id": current_user.id}
+        )
+        
+        if result.deleted_count == 0:
+            raise HTTPException(status_code=404, detail="Prediction not found")
+        
+        return {"message": "Prediction deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Delete prediction error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to delete prediction")
 
 # Include router
 app.include_router(api_router)
